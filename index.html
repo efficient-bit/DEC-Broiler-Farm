@@ -6,7 +6,7 @@ body{margin:0 auto;max-width:560px;padding:14px;background:#f3f5ef;color:#1d251c
 h1{color:#24512f}h2{font-size:17px}section{background:#fff;border:1px solid #d5dccf;border-radius:10px;padding:12px;margin:12px 0}
 input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:4px 0;border:1px solid #bcc6b5;border-radius:8px}
 button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;padding-top:8px}p.r button{width:auto;float:right;padding:2px 8px;background:#8a3324}
-[hidden]{display:none}#stats{white-space:pre-line}
+[hidden]{display:none}#sum{white-space:pre-line}#stats{white-space:pre-line}
 </style>
 <h1>Broiler Records</h1>
 <select id="pick" aria-label="Batch"></select>
@@ -29,6 +29,19 @@ button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;p
 <input name="qty" id="qty" type="number" min="0" step="any" placeholder="Quantity" required>
 <input name="price" id="price" type="number" min="0" step="any" placeholder="Price per unit (₦)" required>
 <p id="total"></p><button>Add</button></form><div id="money"></div></section>
+<div id="acc" hidden>
+<section><h2>Business accounts</h2><p id="sum"></p></section>
+<section><h2>Loans</h2><form id="loanF"><input name="name" placeholder="Lender or loan name" required>
+<input name="amount" type="number" min="1" placeholder="Amount borrowed (₦)" required>
+<input name="rate" type="number" min="0" step="any" placeholder="Interest rate %" required>
+<select name="kind"><option value="red">% per month, reducing balance</option><option value="flat">% once for the whole period</option></select>
+<input name="months" type="number" min="1" placeholder="Months to repay"><label>Date taken<input name="date" type="date" required></label><button>Add loan</button></form><div id="loans"></div>
+<form id="payF"><select name="loan" id="loanPick" required></select><input name="amount" type="number" min="1" placeholder="Amount repaid (₦)" required><label>Date paid<input name="date" type="date" required></label><button>Record repayment</button></form><div id="pays"></div></section>
+<section><h2>Salaries, farm expenses, capital</h2><form id="farmF"><select name="cat"><option>Staff salary</option><option>Rent</option><option>Electricity or fuel</option><option>Water</option><option>Litter</option><option>Vet services</option><option>Repairs and equipment</option><option>Security</option><option>Other farm expense</option><option>Money I added</option><option>Money I withdrew</option></select>
+<input name="note" placeholder="Staff name, month or details"><input name="amount" type="number" min="1" placeholder="Amount (₦)" required><button>Add</button></form><div id="farm"></div></section>
+<section><h2>Store (inventory)</h2><form id="stockF"><select name="item" id="item"></select><input name="qty" type="number" min="0" step="any" placeholder="Quantity (bags, sachets, bottles)" required><input name="price" type="number" min="0" step="any" placeholder="Price of one (₦)" required>
+<select name="paid"><option value="1">Bought now</option><option value="">Already in store</option></select><button>Add to store</button></form><div id="stock"></div>
+<form id="useF"><p>Use from store for the batch selected at the top</p><select name="item" id="useItem" required></select><input name="qty" type="number" min="0.01" step="any" placeholder="Quantity used" required><button>Use</button></form></section></div>
 <section><h2>Share and back up</h2>
 <button id="share">Save records file (no money)</button>
 <button id="full" hidden>Save full backup (with money)</button>
@@ -42,8 +55,9 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch{alert('Cou
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 function rows(box,kind,list,text){$(box).replaceChildren(...list.map(([k,v])=>{const p=document.createElement('p');p.className='r';p.textContent=text(v);
-if(owner&&!D.batches[cur].closed){const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this record?')){delete D[kind][k];save();draw()}};p.append(b)}return p}))}
+if(owner&&!D.batches[v.batch]?.closed){const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this record?')){delete D[kind][k];save();draw()}};p.append(b)}return p}))}
 function draw(){
+setTimeout(accounts);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
 $('pick').replaceChildren(...bs.map(([k,b])=>new Option(b.name+' ('+b.birds+' chicks)',k,false,k===cur)));
 const b=D.batches[cur];$('rec').hidden=!b;$('moneyS').hidden=!owner||!b;$('full').hidden=!owner;
@@ -70,7 +84,7 @@ rows('money','money',mine('money'),v=>`${v.type}: ${v.item}, ₦${(+v.amount).to
 function form(f,fn){$(f).onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)));save();e.target.reset();$('logF').date.value=today();draw()}}
 form('logF',v=>D.logs[id()]={...v,batch:cur});
 form('batchF',v=>{cur=id();D.batches[cur]=v});
-const C={'Live weight':['sale','kg'],'Dressed weight':['sale','kg'],Head:['sale','pieces'],Feet:['sale','pieces'],Neck:['sale','kg'],Gizzard:['sale','kg'],Liver:['sale','kg'],Intestine:['sale','kg'],'Other sale':['sale','pieces'],'Day-old chicks (DOC)':['cost','birds'],Feed:['cost','bags'],'Drugs and vaccines':['cost','pieces'],Logistics:['cost','trips'],'Dressing fee':['cost','birds'],'Other expenses':['cost','pieces']};
+const C={'Live weight':['sale','kg'],'Dressed weight':['sale','kg'],Head:['sale','pieces'],Feet:['sale','pieces'],Neck:['sale','kg'],Gizzard:['sale','kg'],Liver:['sale','kg'],Intestine:['sale','kg'],'Other sale':['sale','pieces'],'Day-old chicks (DOC)':['cost','birds'],Feed:['cost','bags'],'Lasota vaccine':['cost','pieces'],'Gumboro vaccine':['cost','pieces'],Oxytetracycline:['cost','pieces'],'Embazine Forte':['cost','pieces'],Multivitamins:['cost','pieces'],'Other drugs':['cost','pieces'],Logistics:['cost','trips'],'Dressing fee':['cost','birds'],'Other expenses':['cost','pieces']};
 $('cat').replaceChildren(...[['Costs','cost'],['Sales','sale']].map(([l,t])=>{const g=document.createElement('optgroup');g.label=l;g.append(...Object.keys(C).filter(k=>C[k][0]===t).map(k=>new Option(k)));return g}));
 const total=()=>$('total').textContent='Total: ₦'+($('qty').value*$('price').value).toLocaleString();
 function fill(){const c=$('cat').value,p=D.prices?.[c];$('unit').value=p?.unit||C[c][1];$('price').value=p?.price||'';total()}
@@ -83,15 +97,48 @@ $('close').onclick=()=>{const b=D.batches[cur];
 if(!confirm(b.closed?'Reopen this batch?':'Close this batch? Have you entered all sales, costs, feed and the final weight?'))return;
 b.closed=b.closed?'':today();b.changed=Date.now();save();draw()};
 $('pick').onchange=e=>{cur=e.target.value;draw()};
-function out(full){const x={batches:D.batches,logs:D.logs};if(full)x.money=D.money;
+function out(full){const x={batches:D.batches,logs:D.logs};if(full)for(const k of ['money','stock','loans','pays'])x[k]=D[k];
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));
 a.download=`broiler-${full?'full':'records'}-${today()}.json`;a.click()}
 $('share').onclick=()=>out(false);$('full').onclick=()=>out(true);
 $('imp').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());
 for(const [k,b] of Object.entries(x.batches||{}))if((D.batches[k]?.changed||0)>(b.changed||0))delete x.batches[k];
-for(const k of ['batches','logs','money'])Object.assign(D[k],x[k]);save();draw();alert('Imported.')}catch{alert('That file could not be read.')}e.target.value=''};
+for(const k of ['batches','logs','money','stock','loans','pays'])Object.assign(D[k],x[k]);save();draw();alert('Imported.')}catch{alert('That file could not be read.')}e.target.value=''};
 $('lock').onclick=()=>{if(owner){owner=false}else{const p=prompt(D.pin?'Owner PIN':'Create an owner PIN');if(!p)return;
 if(!D.pin){D.pin=p;save()}if(p!==D.pin)return alert('Wrong PIN');owner=true}draw()};
+D.stock||={};D.loans||={};D.pays||={};
+const N=v=>'₦'+Math.round(v).toLocaleString(),all=o=>Object.entries(o);
+const addM=(d,k)=>{const x=new Date(d+'T00:00:00Z'),day=x.getUTCDate();x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()+k);x.setUTCDate(Math.min(day,new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate()));return x.toISOString().slice(0,10)};
+function loan(k,l){const P=+l.amount,r=l.rate/100,ps=all(D.pays).map(x=>x[1]).filter(p=>p.loan===k).sort((a,b)=>a.date.localeCompare(b.date));
+let prin=P,due=l.kind==='flat'?P*r:0,int=due,paid=0,i=0;
+const pay=before=>{while(i<ps.length&&(!before||ps[i].date<before)){let a=+ps[i++].amount;paid+=a;const t=Math.min(a,due);due-=t;prin-=a-t}};
+if(l.kind==='red')for(let m=1;addM(l.date,m)<=today();m++){pay(addM(l.date,m));const x=Math.max(prin,0)*r;due+=x;int+=x}
+pay();return{P,int,paid,owe:prin+due}}
+function stockLeft(){const g={};for(const [,v] of all(D.stock)){const c=g[v.item]||={in:0,cost:0,used:0};c.in+=+v.qty;c.cost+=v.qty*v.price}
+for(const [,v] of all(D.money))if(v.noncash&&g[v.cat])g[v.cat].used+=v.qty;return g}
+function accounts(){$('acc').hidden=!owner;if(!owner)return;
+let sales=0,costs=0,cashCost=0,farm=0,added=0,drawn=0,bought=0,borrowed=0,int=0,paid=0,owe=0;
+for(const [,v] of all(D.money)){const a=+v.amount;if(v.batch==='farm'){if(v.cat==='Money I added')added+=a;else if(v.cat==='Money I withdrew')drawn+=a;else farm+=a}else if(v.type==='sale')sales+=a;else{costs+=a;if(!v.noncash)cashCost+=a}}
+for(const [,v] of all(D.stock))if(v.paid)bought+=v.qty*v.price;
+const L=all(D.loans).map(([k,l])=>[k,l,loan(k,l)]);for(const [,,x] of L){borrowed+=x.P;int+=x.int;paid+=x.paid;owe+=x.owe}
+const g=stockLeft(),value=Object.values(g).reduce((a,c)=>a+(c.in-c.used)*c.cost/(c.in||1),0);
+$('sum').textContent=`Money in\nSales: ${N(sales)}\nLoans received: ${N(borrowed)}\nI added: ${N(added)}\n\nMoney out\nBatch costs: ${N(cashCost)}\nStore purchases: ${N(bought)}\nSalaries and expenses: ${N(farm)}\nLoan repayments: ${N(paid)}\nI withdrew: ${N(drawn)}\n\nCash left: ${N(sales+borrowed+added-cashCost-bought-farm-paid-drawn)}\nStill owing on loans: ${N(owe)}\nStock in store worth: ${N(value)}\nBusiness profit: ${N(sales-costs-farm-int)} (after ${N(int)} interest)`;
+rows('loans','loans',L.map(x=>[x[0],x[1]]),l=>{const k=L.find(x=>x[1]===l),x=k[2],n=+l.months,r=l.rate/100;
+let plan='';if(n&&l.kind==='red')plan=`. About ${N(r?x.P*r/(1-(1+r)**-n):x.P/n)} a month`;if(n&&l.kind==='flat')plan=`. Due ${addM(l.date,n)}`;
+return `${l.name}: borrowed ${N(x.P)}, interest ${N(x.int)}, repaid ${N(x.paid)}, owing ${N(x.owe)}${plan}`});
+const keep=$('loanPick').value;$('loanPick').replaceChildren(...L.map(([k,l])=>new Option(l.name,k,false,k===keep)));
+rows('pays','pays',all(D.pays),p=>`${p.date}: ${N(p.amount)} to ${D.loans[p.loan]?.name||'deleted loan'}`);
+rows('farm','money',all(D.money).filter(x=>x[1].batch==='farm'),v=>v.item);
+rows('stock','stock',all(D.stock),v=>`${v.item}: ${v.qty} at ${N(v.price)}`);
+for(const [k,c] of all(g)){const p=document.createElement('p');p.textContent=`In store now, ${k}: ${+(c.in-c.used).toFixed(2)}`;$('stock').append(p)}
+const u=$('useItem').value;$('useItem').replaceChildren(...all(g).filter(([,c])=>c.in>c.used).map(([k])=>new Option(k,k,false,k===u)))}
+$('item').replaceChildren(...['Starter feed','Finisher feed','Lasota vaccine','Gumboro vaccine','Oxytetracycline','Embazine Forte','Multivitamins','Other drugs','Other supplies'].map(x=>new Option(x)));
+form('loanF',v=>D.loans[id()]=v);
+form('payF',v=>D.pays[id()]=v);
+form('farmF',v=>D.money[id()]={batch:'farm',type:'farm',cat:v.cat,amount:+v.amount,item:`${today()} ${v.cat}${v.note?' ('+v.note+')':''}: ${N(v.amount)}`});
+form('stockF',v=>D.stock[id()]=v);
+form('useF',v=>{const b=D.batches[cur],c=stockLeft()[v.item];if(!b||b.closed)return alert('Select an open batch first.');if(+v.qty>c.in-c.used)return alert('Not enough in store.');
+const a=v.qty*c.cost/c.in;D.money[id()]={batch:cur,type:'cost',noncash:true,cat:v.item,qty:+v.qty,unit:'from store',amount:a,item:`${v.item}: ${v.qty} from store, ${N(a)}`}});
 $('logF').date.value=today();draw();
 navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
 </script>
