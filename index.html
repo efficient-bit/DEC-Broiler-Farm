@@ -54,6 +54,7 @@ input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;bord
 <select name="paid"><option value="1">Bought now</option><option value="">Already in store</option></select><button>Add to store</button></form><div id="stock"></div>
 <form id="useF"><p>Use from store for the batch selected at the top</p><select name="item" id="useItem" required></select><input name="qty" type="number" min="0.01" step="any" placeholder="Quantity used" required><button>Use</button></form></section></div>
 <section id="cmpS" hidden><h2>Batch comparison</h2><div style="overflow-x:auto"><table id="cmp"></table></div><small>Gold marks the best figure. Profit is before shared salaries, expenses and interest.</small></section>
+<button id="delB" hidden style="background:#8a3324">Delete this batch</button>
 <section><h2>Share and back up</h2>
 <button id="share">Save records file (no money)</button>
 <button id="full" hidden>Save full backup (with money)</button>
@@ -93,6 +94,7 @@ const cell=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.cl
 $('cmp').replaceChildren(row([cell('th',''),...data.map(d=>cell('th',d.name))]),...R.map(([label,k,dir,show])=>{const v=data.map(d=>d[k]).filter(x=>x!==null),best=dir&&v.length>1?(dir>0?Math.max(...v):Math.min(...v)):null;
 return row([cell('th',label),...data.map(d=>cell('td',d[k]===null?'—':show(d[k]),d[k]===best?'best':''))])}))}
 function draw(){
+setTimeout(()=>$('delB').hidden=!owner||!D.batches[cur]);
 setTimeout(compare);setTimeout(accounts);setTimeout(extras);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
 $('pick').replaceChildren(...bs.map(([k,b])=>new Option(b.name+' ('+b.birds+' chicks)',k,false,k===cur)));
@@ -135,6 +137,10 @@ b.closed=b.closed?'':today();b.changed=Date.now();save();draw()};
 D.dress||={};
 for(const k of ['yield','fee','parts']){$(k).value=D.dress[k]??(k==='yield'?70:k==='fee'?D.prices?.['Dressing fee']?.price||'':'');$(k).oninput=()=>{D.dress[k]=$(k).value;save();extras()}}
 $('target').oninput=()=>extras();
+$('delB').onclick=()=>{const b=D.batches[cur];
+if(prompt(`This deletes "${b.name}" with its daily records, costs and sales. It cannot be undone. Type DELETE to confirm.`)!=='DELETE')return;
+for(const k of ['logs','money'])for(const [i,v] of Object.entries(D[k]))if(v.batch===cur)delete D[k][i];
+delete D.batches[cur];cur='';save();draw()};
 $('pick').onchange=e=>{$('target').value='';cur=e.target.value;draw()};
 function out(full){const x={batches:D.batches,logs:D.logs};if(full)for(const k of ['money','stock','loans','pays'])x[k]=D[k];
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));
