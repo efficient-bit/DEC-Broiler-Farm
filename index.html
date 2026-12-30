@@ -8,6 +8,7 @@ input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;m
 button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;padding-top:8px}p.r button{width:auto;float:right;padding:2px 8px;background:#8a3324}
 [hidden]{display:none}#sum{white-space:pre-line}#stats{white-space:pre-line}
 </style>
+<button id="lock" aria-label="Settings" style="float:right;width:auto;background:none;color:#8a9385;border:0;padding:4px">⚙</button>
 <h1>Broiler Records</h1>
 <select id="pick" aria-label="Batch"></select>
 <section id="stats"></section>
@@ -46,7 +47,7 @@ button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;p
 <button id="share">Save records file (no money)</button>
 <button id="full" hidden>Save full backup (with money)</button>
 <label>Import a records file<input id="imp" type="file" accept=".json"></label>
-<button id="lock">Owner sign in</button></section>
+</section>
 <script>
 const $=i=>document.getElementById(i),KEY='broiler';
 let D={batches:{},logs:{},money:{},pin:''},owner=false,cur='';
@@ -61,7 +62,7 @@ setTimeout(accounts);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
 $('pick').replaceChildren(...bs.map(([k,b])=>new Option(b.name+' ('+b.birds+' chicks)',k,false,k===cur)));
 const b=D.batches[cur];$('rec').hidden=!b;$('moneyS').hidden=!owner||!b;$('full').hidden=!owner;
-$('lock').textContent=owner?'Lock owner view':'Owner sign in';
+$('lock').textContent=owner?'🔓':'⚙';
 if(!b){$('close').hidden=true;$('stats').textContent='Add your first batch below.';return}
 const mine=k=>Object.entries(D[k]).filter(([,v])=>v.batch===cur);
 const logs=mine('logs').sort((a,c)=>c[1].date.localeCompare(a[1].date));
