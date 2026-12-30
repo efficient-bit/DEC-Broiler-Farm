@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Broiler Records</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#24512f">
+<style>
+body{margin:0 auto;max-width:560px;padding:14px;background:#f3f5ef;color:#1d251c;font:16px system-ui,sans-serif}
+h1{color:#24512f}h2{font-size:17px}section{background:#fff;border:1px solid #d5dccf;border-radius:10px;padding:12px;margin:12px 0}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:4px 0;border:1px solid #bcc6b5;border-radius:8px}
+button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;padding-top:8px}p.r button{width:auto;float:right;padding:2px 8px;background:#8a3324}
+[hidden]{display:none}#stats{white-space:pre-line}
+</style>
+<h1>Broiler Records</h1>
+<select id="pick" aria-label="Batch"></select>
+<section id="stats"></section>
+<button id="close" hidden>Close batch</button>
+<section id="rec"><h2>Daily record</h2><form id="logF">
+<label>Date<input name="date" type="date" required></label>
+<label>Deaths<input name="deaths" type="number" min="0" required></label>
+<label>Feed used (kg)<input name="feed" type="number" min="0" step="any"></label>
+<label>Average weight (kg)<input name="weight" type="number" min="0" step="any"></label>
+<label>Notes<input name="note"></label><button>Save record</button></form><div id="logs"></div></section>
+<section><h2>New batch</h2><form id="batchF">
+<input name="name" placeholder="Batch name" required>
+<input name="birds" type="number" min="1" placeholder="Number of chicks" required>
+<label>Date stocked<input name="start" type="date" required></label><button>Add batch</button></form></section>
+<section id="moneyS" hidden><h2>Money for this batch</h2><form id="monF">
+<select name="cat" id="cat"></select>
+<input name="note" id="note" placeholder="Description (for other sale or cost)">
+<select name="unit" id="unit"><option>kg</option><option>pieces</option><option>birds</option></select>
+<input name="qty" id="qty" type="number" min="0" step="any" placeholder="Quantity" required>
+<input name="price" id="price" type="number" min="0" step="any" placeholder="Price per unit (₦)" required>
+<p id="total"></p><button>Add</button></form><div id="money"></div></section>
+<section><h2>Share and back up</h2>
+<button id="share">Save records file (no money)</button>
+<button id="full" hidden>Save full backup (with money)</button>
+<label>Import a records file<input id="imp" type="file" accept=".json"></label>
+<button id="lock">Owner sign in</button></section>
+<script>
+const $=i=>document.getElementById(i),KEY='broiler';
+let D={batches:{},logs:{},money:{},pin:''},owner=false,cur='';
+try{D={...D,...JSON.parse(localStorage.getItem(KEY))}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch{alert('Could not save. Phone storage may be full.')}};
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function rows(box,kind,list,text){$(box).replaceChildren(...list.map(([k,v])=>{const p=document.createElement('p');p.className='r';p.textContent=text(v);
+if(owner&&!D.batches[cur].closed){const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this record?')){delete D[kind][k];save();draw()}};p.append(b)}return p}))}
+function draw(){
+const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
+$('pick').replaceChildren(...bs.map(([k,b])=>new Option(b.name+' ('+b.birds+' chicks)',k,false,k===cur)));
+const b=D.batches[cur];$('rec').hidden=!b;$('moneyS').hidden=!owner||!b;$('full').hidden=!owner;
+$('lock').textContent=owner?'Lock owner view':'Owner sign in';
+if(!b){$('close').hidden=true;$('stats').textContent='Add your first batch below.';return}
+const mine=k=>Object.entries(D[k]).filter(([,v])=>v.batch===cur);
+const logs=mine('logs').sort((a,c)=>c[1].date.localeCompare(a[1].date));
+const dead=logs.reduce((s,[,v])=>s+ +v.deaths,0),feed=logs.reduce((s,[,v])=>s+ +v.feed,0),w=logs.find(([,v])=>+v.weight);
+const day=Math.floor((new Date(today())-new Date(b.start))/864e5)+1;
+let t=`Day ${day}. Alive: ${b.birds-dead}. Deaths: ${dead} (${(dead/b.birds*100).toFixed(1)}%). Feed: ${feed} kg. Latest weight: ${w?w[1].weight+' kg':'none'}.`;
+if(owner){const p=mine('money').reduce((s,[,v])=>s+(v.type==='sale'?1:-1)*v.amount,0);const m=mine('money').map(([,v])=>v),sum=k=>m.filter(v=>v.type===k).reduce((a,v)=>a+ +v.amount,0),
+cost=sum('cost'),sales=sum('sale'),alive=b.birds-dead,kg=w?alive*w[1].weight:0,f=x=>'₦'+Math.round(x).toLocaleString();
+t+=`\n\nOwner figures\nTotal costs: ${f(cost)}\nTotal sales: ${f(sales)}\nProfit: ${f(p)}\nFCR: ${kg&&feed?(feed/kg).toFixed(2):'needs feed and weight records'}\nProfit margin: ${sales?(p/sales*100).toFixed(1)+'%':'needs sales'}\nROI: ${sales&&cost?(p/cost*100).toFixed(1)+'%':'needs costs and sales'}\nCost per live bird: ${cost&&alive>0?f(cost/alive):'needs costs'}`}
+$('close').hidden=!owner;$('close').textContent=b.closed?'Reopen batch':'Close batch';
+$('logF').hidden=$('monF').hidden=!!b.closed;
+if(b.closed)t=`CLOSED on ${b.closed}${owner?' (final summary)':''}\n\n`+t.replace(/^Day \d+\. /,'');
+$('stats').textContent=t;
+rows('logs','logs',logs,v=>`${v.date}: ${v.deaths} dead, ${v.feed||0} kg feed${v.weight?', '+v.weight+' kg':''} ${v.note}`);
+rows('money','money',mine('money'),v=>`${v.type}: ${v.item}, ₦${(+v.amount).toLocaleString()}`);
+}
+function form(f,fn){$(f).onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)));save();e.target.reset();$('logF').date.value=today();draw()}}
+form('logF',v=>D.logs[id()]={...v,batch:cur});
+form('batchF',v=>{cur=id();D.batches[cur]=v});
+const C={'Live weight':['sale','kg'],'Dressed weight':['sale','kg'],Head:['sale','pieces'],Feet:['sale','pieces'],Neck:['sale','kg'],Gizzard:['sale','kg'],Liver:['sale','kg'],Intestine:['sale','kg'],'Other sale':['sale','pieces'],'Dressing fee':['cost','birds'],'Other cost':['cost','pieces']};
+$('cat').replaceChildren(...Object.keys(C).map(k=>new Option(k)));
+const total=()=>$('total').textContent='Total: ₦'+($('qty').value*$('price').value).toLocaleString();
+function fill(){const c=$('cat').value,p=D.prices?.[c];$('unit').value=p?.unit||C[c][1];$('price').value=p?.price||'';total()}
+$('cat').onchange=fill;$('qty').oninput=$('price').oninput=total;
+form('monF',v=>{(D.prices||={})[v.cat]={unit:v.unit,price:v.price};
+D.money[id()]={batch:cur,type:C[v.cat][0],amount:v.qty*v.price,item:`${v.cat}${v.note?' ('+v.note+')':''}: ${v.qty} ${v.unit} × ₦${(+v.price).toLocaleString()}`};
+setTimeout(fill)});
+fill();
+$('close').onclick=()=>{const b=D.batches[cur];
+if(!confirm(b.closed?'Reopen this batch?':'Close this batch? Have you entered all sales, costs, feed and the final weight?'))return;
+b.closed=b.closed?'':today();b.changed=Date.now();save();draw()};
+$('pick').onchange=e=>{cur=e.target.value;draw()};
+function out(full){const x={batches:D.batches,logs:D.logs};if(full)x.money=D.money;
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));
+a.download=`broiler-${full?'full':'records'}-${today()}.json`;a.click()}
+$('share').onclick=()=>out(false);$('full').onclick=()=>out(true);
+$('imp').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());
+for(const [k,b] of Object.entries(x.batches||{}))if((D.batches[k]?.changed||0)>(b.changed||0))delete x.batches[k];
+for(const k of ['batches','logs','money'])Object.assign(D[k],x[k]);save();draw();alert('Imported.')}catch{alert('That file could not be read.')}e.target.value=''};
+$('lock').onclick=()=>{if(owner){owner=false}else{const p=prompt(D.pin?'Owner PIN':'Create an owner PIN');if(!p)return;
+if(!D.pin){D.pin=p;save()}if(p!==D.pin)return alert('Wrong PIN');owner=true}draw()};
+$('logF').date.value=today();draw();
+navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();
+</script>
