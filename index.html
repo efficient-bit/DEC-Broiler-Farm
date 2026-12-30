@@ -1,18 +1,23 @@
 <!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Broiler Records</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#24512f">
+<title>DEC Farms</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1f4731">
 <style>
 body{margin:0 auto;max-width:560px;padding:14px;background:#f3f5ef;color:#1d251c;font:16px system-ui,sans-serif}
 h1{color:#24512f}h2{font-size:17px}section{background:#fff;border:1px solid #d5dccf;border-radius:10px;padding:12px;margin:12px 0}
 input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:4px 0;border:1px solid #bcc6b5;border-radius:8px}
 button{background:#24512f;color:#fff;border:0}p.r{border-top:1px solid #e2e7dd;padding-top:8px}p.r button{width:auto;float:right;padding:2px 8px;background:#8a3324}
 [hidden]{display:none}#sum{white-space:pre-line}#stats{white-space:pre-line}
+body{background:#f7f4ec;color:#22291f}header{display:flex;gap:12px;align-items:center;border-bottom:3px solid #c29b45;padding-bottom:12px;margin-bottom:12px}header img{border-radius:12px}header h1{margin:0;font:700 26px Georgia,serif;color:#1f4731;letter-spacing:.5px}small{color:#6d705f}
+section{background:#fffdf8;border-color:#e6dfcc;border-radius:16px;padding:16px;box-shadow:0 2px 8px #1f473112}h2{color:#1f4731;margin-top:0;font-family:Georgia,serif}
+input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;border-radius:10px;font-weight:600}#stats{border-left:4px solid #c29b45}#week,#even{white-space:pre-line}
 </style>
 <button id="lock" aria-label="Settings" style="float:right;width:auto;background:none;color:#8a9385;border:0;padding:4px">⚙</button>
-<h1>Broiler Records</h1>
+<header><img src="icon-192.png" alt="" width="52" height="52"><div><h1>DEC Farms</h1><small>Broiler records</small></div></header>
 <select id="pick" aria-label="Batch"></select>
 <section id="stats"></section>
 <button id="close" hidden>Close batch</button>
+<section id="weekS" hidden><h2>Weekly weight gain</h2><p id="week"></p></section>
+<section id="evenS" hidden><h2>Break-even price</h2><input id="target" type="number" min="0" step="any" placeholder="Expected sale weight per bird (kg)"><p id="even"></p></section>
 <section id="rec"><h2>Daily record</h2><form id="logF">
 <label>Date<input name="date" type="date" required></label>
 <label>Deaths<input name="deaths" type="number" min="0" required></label>
@@ -57,8 +62,18 @@ const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 function rows(box,kind,list,text){$(box).replaceChildren(...list.map(([k,v])=>{const p=document.createElement('p');p.className='r';p.textContent=text(v);
 if(owner&&!D.batches[v.batch]?.closed){const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this record?')){delete D[kind][k];save();draw()}};p.append(b)}return p}))}
+function extras(){const b=D.batches[cur];$('weekS').hidden=!b;$('evenS').hidden=!b||!owner;if(!b)return;
+const logs=Object.values(D.logs).filter(v=>v.batch===cur).sort((a,c)=>a.date.localeCompare(c.date)),wk={};
+let dead=0;for(const v of logs){dead+=+v.deaths;const day=Math.floor((new Date(v.date)-new Date(b.start))/864e5)+1;if(+v.weight&&day>0)wk[Math.ceil(day/7)]={w:+v.weight,day}}
+let prev,pw;$('week').textContent=Object.entries(wk).map(([k,x])=>{const t=`Week ${k} (day ${x.day}): ${x.w} kg`+(prev===undefined?'':`, ${x.w>=pw?'+':''}${(x.w-pw).toFixed(2)} kg since week ${prev}`);prev=k;pw=x.w;return t}).join('\n')||'Enter an average weight once a week to see the gain.';
+if(!owner)return;const m=Object.values(D.money),f=x=>'₦'+Math.round(x).toLocaleString();
+const own=m.filter(v=>v.batch===cur&&v.type==='cost').reduce((a,v)=>a+ +v.amount,0);
+let shared=m.filter(v=>v.batch==='farm'&&!v.cat.startsWith('Money')).reduce((a,v)=>a+ +v.amount,0);
+for(const [k,l] of Object.entries(D.loans||{}))shared+=loan(k,l).int;
+const chicks=Object.values(D.batches).reduce((a,x)=>a+ +x.birds,0),part=shared*b.birds/chicks,alive=b.birds-dead,weight=+$('target').value||pw,kg=alive*weight;
+$('even').textContent=own&&kg>0?`Sell at not less than ${f((own+part)/kg)} per kg live weight.\n\nBatch costs: ${f(own)}\nShare of salaries, expenses and interest: ${f(part)}\nExpected live weight: ${Math.round(kg)} kg (${alive} birds × ${weight} kg)`:'Add this batch’s costs and a weight to see the price.'}
 function draw(){
-setTimeout(accounts);
+setTimeout(accounts);setTimeout(extras);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
 $('pick').replaceChildren(...bs.map(([k,b])=>new Option(b.name+' ('+b.birds+' chicks)',k,false,k===cur)));
 const b=D.batches[cur];$('rec').hidden=!b;$('moneyS').hidden=!owner||!b;$('full').hidden=!owner;
@@ -97,7 +112,8 @@ fill();
 $('close').onclick=()=>{const b=D.batches[cur];
 if(!confirm(b.closed?'Reopen this batch?':'Close this batch? Have you entered all sales, costs, feed and the final weight?'))return;
 b.closed=b.closed?'':today();b.changed=Date.now();save();draw()};
-$('pick').onchange=e=>{cur=e.target.value;draw()};
+$('target').oninput=()=>extras();
+$('pick').onchange=e=>{$('target').value='';cur=e.target.value;draw()};
 function out(full){const x={batches:D.batches,logs:D.logs};if(full)for(const k of ['money','stock','loans','pays'])x[k]=D[k];
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));
 a.download=`broiler-${full?'full':'records'}-${today()}.json`;a.click()}
