@@ -17,7 +17,10 @@ input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;bord
 <section id="stats"></section>
 <button id="close" hidden>Close batch</button>
 <section id="weekS" hidden><h2>Weekly weight gain</h2><p id="week"></p></section>
-<section id="evenS" hidden><h2>Break-even price</h2><input id="target" type="number" min="0" step="any" placeholder="Expected sale weight per bird (kg)"><p id="even"></p></section>
+<section id="evenS" hidden><h2>Break-even price</h2><input id="target" type="number" min="0" step="any" placeholder="Expected live weight per bird (kg)">
+<label>Dressed yield (% of live weight)<input id="yield" type="number" min="1" max="100" step="any"></label>
+<label>Dressing fee per bird (₦)<input id="fee" type="number" min="0" step="any"></label>
+<label>Expected income from parts, per bird (₦)<input id="parts" type="number" min="0" step="any"></label><p id="even"></p></section>
 <section id="rec"><h2>Daily record</h2><form id="logF">
 <label>Date<input name="date" type="date" required></label>
 <label>Deaths<input name="deaths" type="number" min="0" required></label>
@@ -71,7 +74,11 @@ const own=m.filter(v=>v.batch===cur&&v.type==='cost').reduce((a,v)=>a+ +v.amount
 let shared=m.filter(v=>v.batch==='farm'&&!v.cat.startsWith('Money')).reduce((a,v)=>a+ +v.amount,0);
 for(const [k,l] of Object.entries(D.loans||{}))shared+=loan(k,l).int;
 const chicks=Object.values(D.batches).reduce((a,x)=>a+ +x.birds,0),part=shared*b.birds/chicks,alive=b.birds-dead,weight=+$('target').value||pw,kg=alive*weight;
-$('even').textContent=own&&kg>0?`Sell at not less than ${f((own+part)/kg)} per kg live weight.\n\nBatch costs: ${f(own)}\nShare of salaries, expenses and interest: ${f(part)}\nExpected live weight: ${Math.round(kg)} kg (${alive} birds × ${weight} kg)`:'Add this batch’s costs and a weight to see the price.'}
+const y=+$('yield').value||70,fee=+$('fee').value||0,cm=m.filter(v=>v.batch===cur),
+paidFee=cm.filter(v=>v.cat==='Dressing fee').reduce((a,v)=>a+ +v.amount,0),
+got=cm.filter(v=>['Head','Feet','Neck','Gizzard','Liver','Intestine'].includes(v.cat)).reduce((a,v)=>a+ +v.amount,0),
+extra=Math.max(0,fee*alive-paidFee),byp=Math.max(got,(+$('parts').value||0)*alive),dkg=kg*y/100;
+$('even').textContent=own&&dkg>0?`Sell dressed chicken at not less than ${f(Math.max(0,own+part+extra-byp)/dkg)} per kg.\n\nBatch costs: ${f(own)}\nDressing fees not yet entered: ${f(extra)}\nShare of salaries, expenses and interest: ${f(part)}\nLess income from parts: ${f(byp)}\nExpected dressed weight: ${Math.round(dkg)} kg (${alive} birds × ${weight} kg × ${y}%)`:'Add this batch’s costs and a weight to see the price.'}
 function draw(){
 setTimeout(accounts);setTimeout(extras);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
@@ -112,6 +119,8 @@ fill();
 $('close').onclick=()=>{const b=D.batches[cur];
 if(!confirm(b.closed?'Reopen this batch?':'Close this batch? Have you entered all sales, costs, feed and the final weight?'))return;
 b.closed=b.closed?'':today();b.changed=Date.now();save();draw()};
+D.dress||={};
+for(const k of ['yield','fee','parts']){$(k).value=D.dress[k]??(k==='yield'?70:k==='fee'?D.prices?.['Dressing fee']?.price||'':'');$(k).oninput=()=>{D.dress[k]=$(k).value;save();extras()}}
 $('target').oninput=()=>extras();
 $('pick').onchange=e=>{$('target').value='';cur=e.target.value;draw()};
 function out(full){const x={batches:D.batches,logs:D.logs};if(full)for(const k of ['money','stock','loans','pays'])x[k]=D[k];
