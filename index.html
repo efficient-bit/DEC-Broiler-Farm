@@ -11,6 +11,7 @@ body{background:#f7f4ec;color:#22291f}header{display:flex;gap:12px;align-items:c
 section{background:#fffdf8;border-color:#e6dfcc;border-radius:16px;padding:16px;box-shadow:0 2px 8px #1f473112}h2{color:#1f4731;margin-top:0;font-family:Georgia,serif}
 input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;border-radius:10px;font-weight:600}#stats{border-left:4px solid #c29b45}#week,#even{white-space:pre-line}
 #cmp{border-collapse:collapse;width:100%;font-size:14px}#cmp th,#cmp td{border-bottom:1px solid #e6dfcc;padding:8px;text-align:left;white-space:nowrap}#cmp .best{background:#f3e6bf;font-weight:700}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cards div{background:#f3efe2;border-radius:12px;padding:10px}.cards b{display:block;font-size:18px;color:#1f4731}.bar{height:14px;background:#e9e3d2;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#1f4731}.neg b{color:#8a3324}.bar i.neg{background:#8a3324}details{margin-top:12px}
 </style>
 <button id="lock" aria-label="Settings" style="float:right;width:auto;background:none;color:#8a9385;border:0;padding:4px">⚙</button>
 <header><img src="icon-192.png" alt="" width="52" height="52"><div><h1>DEC Farms</h1><small>Broiler records</small></div></header>
@@ -40,7 +41,7 @@ input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;bord
 <input name="price" id="price" type="number" min="0" step="any" placeholder="Price per unit (₦)" required>
 <p id="total"></p><button>Add</button></form><div id="money"></div></section>
 <div id="acc" hidden>
-<section><h2>Business accounts</h2><p id="sum"></p></section>
+<section><h2>Business accounts</h2><div id="viz"></div><details><summary>Full figures</summary><p id="sum"></p></details></section>
 <section><h2>Loans</h2><form id="loanF"><input name="name" placeholder="Lender or loan name" required>
 <input name="amount" type="number" min="1" placeholder="Amount borrowed (₦)" required>
 <input name="rate" type="number" min="0" step="any" placeholder="Interest rate %" required>
@@ -161,6 +162,15 @@ for(const [,v] of all(D.stock))if(v.paid)bought+=v.qty*v.price;
 const L=all(D.loans).map(([k,l])=>[k,l,loan(k,l)]);for(const [,,x] of L){borrowed+=x.P;int+=x.int;paid+=x.paid;owe+=x.owe}
 const g=stockLeft(),value=Object.values(g).reduce((a,c)=>a+(c.in-c.used)*c.cost/(c.in||1),0);
 $('sum').textContent=`Money in\nSales: ${N(sales)}\nLoans received: ${N(borrowed)}\nI added: ${N(added)}\n\nMoney out\nBatch costs: ${N(cashCost)}\nStore purchases: ${N(bought)}\nSalaries and expenses: ${N(farm)}\nLoan repayments: ${N(paid)}\nI withdrew: ${N(drawn)}\n\nCash left: ${N(sales+borrowed+added-cashCost-bought-farm-paid-drawn)}\nStill owing on loans: ${N(owe)}\nStock in store worth: ${N(value)}\nBusiness profit: ${N(sales-costs-farm-int)} (after ${N(int)} interest)`;
+{const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const cash=sales+borrowed+added-cashCost-bought-farm-paid-drawn,spent=costs+farm+int,cards=E('div','cards');
+for(const [i,l,v] of [['💵','Cash left',cash],['📈','Business profit',sales-spent],['🏦','Loans owing',owe],['📦','Stock value',value]]){const d=E('div',v<0?'neg':'');d.append(E('small','',i+' '+l),E('b','',N(v)));cards.append(d)}
+const bar=(label,part,whole,note,cls)=>{const d=E('div'),o=E('div','bar'),i=E('i',cls),p=whole>0?Math.max(0,Math.min(100,part/whole*100)):0;i.style.width=p+'%';o.append(i);d.append(E("p","",note.startsWith("Compared")?label:`${label}: ${Math.floor(p)}%`),o,E('small','',note));return d};
+const pr=Object.entries(D.batches).map(([k,b])=>{const m=Object.values(D.money).filter(v=>v.batch===k);return[b.name,m.reduce((a,v)=>a+(v.type==='sale'?1:-1)*v.amount,0),m.some(v=>v.type==='sale')]}).filter(x=>x[2]),top=Math.max(1,...pr.map(x=>Math.abs(x[1])));
+$('viz').replaceChildren(cards,
+bar('🎯 Way to break-even',sales,spent,spent<=0?'Add costs and sales to see this.':sales>=spent?`Broken even, ${N(sales-spent)} above`:`${N(spent-sales)} more in sales needed`),
+bar('🏦 Loans repaid',paid,paid+Math.max(owe,0),`${N(paid)} paid, ${N(owe)} owing today`),
+...pr.map(([n,p])=>bar(`🐔 ${n} ${p<0?'loss':'profit'} ${N(Math.abs(p))}`,Math.abs(p),top,'Compared with your biggest batch result',p<0?'neg':'')))}
 rows('loans','loans',L.map(x=>[x[0],x[1]]),l=>{const k=L.find(x=>x[1]===l),x=k[2],n=+l.months,r=l.rate/100;
 let plan='';if(n&&l.kind==='red')plan=`. About ${N(r?x.P*r/(1-(1+r)**-n):x.P/n)} a month`;if(n&&l.kind==='flat')plan=`. Due ${addM(l.date,n)}`;
 return `${l.name}: borrowed ${N(x.P)}, interest ${N(x.int)}, repaid ${N(x.paid)}, owing ${N(x.owe)}${plan}`});
