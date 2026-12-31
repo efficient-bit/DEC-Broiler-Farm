@@ -23,9 +23,12 @@ input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;bord
 <label>Dressed yield (% of live weight)<input id="yield" type="number" min="1" max="100" step="any"></label>
 <label>Dressing fee per bird (₦)<input id="fee" type="number" min="0" step="any"></label>
 <label>Expected income from parts, per bird (₦)<input id="parts" type="number" min="0" step="any"></label><p id="even"></p></section>
+<section id="repS" hidden><h2>Weekly report</h2><p id="report" style="white-space:pre-line"></p><button id="send">Share report</button></section>
+<section id="schS" hidden><h2>Vaccines and drugs schedule</h2><form id="schF"><select name="drug"><option>Lasota vaccine</option><option>Gumboro vaccine</option><option>Oxytetracycline</option><option>Embazine Forte</option><option>Multivitamins</option><option>Other</option></select><input name="note" placeholder="Note"><label>Date due<input name="due" type="date" required></label><button>Schedule</button></form><div id="sch"></div></section>
 <section id="rec"><h2>Daily record</h2><form id="logF">
 <label>Date<input name="date" type="date" required></label>
 <label>Deaths<input name="deaths" type="number" min="0" required></label>
+<label>Main cause of death<select name="cause"><option value="">None</option><option>Unknown</option><option>Heat stress</option><option>Cold or crowding</option><option>Breathing problem</option><option>Diarrhoea</option><option>Waterbelly</option><option>Weak or stunted</option><option>Injury</option><option>Predator</option></select></label>
 <label>Feed used (kg)<input name="feed" type="number" min="0" step="any"></label>
 <label>Average weight (kg)<input name="weight" type="number" min="0" step="any"></label>
 <label>Notes<input name="note"></label><button>Save record</button></form><div id="logs"></div></section>
@@ -55,6 +58,13 @@ input,select{background:#fff;border-color:#d8d0ba}button{background:#1f4731;bord
 <form id="useF"><p>Use from store for the batch selected at the top</p><select name="item" id="useItem" required></select><input name="qty" type="number" min="0.01" step="any" placeholder="Quantity used" required><button>Use</button></form></section></div>
 <section id="cmpS" hidden><h2>Batch comparison</h2><div style="overflow-x:auto"><table id="cmp"></table></div><small>Gold marks the best figure. Profit is before shared salaries, expenses and interest.</small></section>
 <button id="delB" hidden style="background:#8a3324">Delete this batch</button>
+<section id="tgtS" hidden><h2>6-month target</h2><form id="tgtF">
+<label>Start month<input name="start" type="month" required></label>
+<label>1% loan: monthly payment (₦), leave empty to calculate<input name="monthly" type="number" min="0" step="any"></label>
+<label>Other loan: one line per payment, date then amount<textarea name="other" rows="3" style="width:100%;box-sizing:border-box;font:inherit" placeholder="2027-01-25 50000"></textarea></label>
+<label>Salaries and farm expenses per month (₦)<input name="run" type="number" min="0" step="any"></label>
+<label>Selling price per dressed kg (₦)<input name="price" type="number" min="0" step="any"></label>
+<label>Batch cost per dressed kg (₦)<input name="cost" type="number" min="0" step="any"></label><button>Set target</button></form><p id="tgt" style="white-space:pre-line"></p></section>
 <section><h2>Share and back up</h2>
 <button id="share">Save records file (no money)</button>
 <button id="full" hidden>Save full backup (with money)</button>
@@ -93,7 +103,28 @@ const R=[['Mortality','mort',-1,x=>x.toFixed(1)+'%'],['Latest weight','w',0,x=>x
 const cell=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e},row=c=>{const r=document.createElement('tr');r.append(...c);return r};
 $('cmp').replaceChildren(row([cell('th',''),...data.map(d=>cell('th',d.name))]),...R.map(([label,k,dir,show])=>{const v=data.map(d=>d[k]).filter(x=>x!==null),best=dir&&v.length>1?(dir>0?Math.max(...v):Math.min(...v)):null;
 return row([cell('th',label),...data.map(d=>cell('td',d[k]===null?'—':show(d[k]),d[k]===best?'best':''))])}))}
+function weekly(){const b=D.batches[cur];$('repS').hidden=$('schS').hidden=!b;$('tgtS').hidden=!owner;if(owner)target();if(!b)return;
+const wk=d=>Math.ceil((Math.floor((new Date(d)-new Date(b.start))/864e5)+1)/7),W={},at=k=>W[k]||={feed:0,dead:0,c:{},w:0,d:'',s:[]};
+for(const v of Object.values(D.logs).filter(v=>v.batch===cur).sort((a,c)=>a.date.localeCompare(c.date))){const x=at(wk(v.date));x.feed+=+v.feed||0;x.dead+=+v.deaths||0;if(+v.deaths){const c=v.cause||'Not stated';x.c[c]=(x.c[c]||0)+ +v.deaths}if(+v.weight)x.w=+v.weight}
+const sch=Object.entries(D.sched||{}).filter(([,v])=>v.batch===cur).sort((a,c)=>a[1].due.localeCompare(c[1].due));
+for(const [,v] of sch)at(wk(v.due)).s.push(`${v.drug}: ${v.done?'given '+v.done:'due '+v.due}`);
+let prev=0;const out=Object.keys(W).map(Number).filter(k=>k>0).sort((a,c)=>a-c).map(k=>{const x=W[k],gain=x.w&&prev?` (${x.w>=prev?'+':''}${(x.w-prev).toFixed(2)} kg)`:'';if(x.w)prev=x.w;
+return `WEEK ${k}\nFeed: ${+x.feed.toFixed(1)} kg\nAverage weight: ${x.w?x.w+' kg'+gain:'not recorded'}\nDeaths: ${x.dead}${x.dead?' ('+Object.entries(x.c).map(([c,n])=>c+' '+n).join(', ')+')':''}\nVaccines and drugs: ${x.s.join('; ')||'none scheduled'}`}).reverse();
+$('report').textContent=out.join('\n\n')||'No records yet.';
+$('sch').replaceChildren(...sch.map(([k,v])=>{const p=document.createElement('p');p.className='r';p.textContent=`${v.due}: ${v.drug} ${v.note||''} ${v.done?'✅ given '+v.done:!v.done&&v.due<=today()?'⚠️ due':''} `;
+const g=document.createElement('button');g.textContent=v.done?'Undo':'Given';g.style.background='#1f4731';g.onclick=()=>{v.done=v.done?'':today();save();draw()};p.append(g);
+if(owner){const x=document.createElement('button');x.textContent='Delete';x.onclick=()=>{if(confirm('Delete this item?')){delete D.sched[k];save();draw()}};p.append(x)}return p}))}
+function target(){const t=D.target;if(!t){$('tgt').textContent='';return}
+const f=x=>'₦'+Math.round(x).toLocaleString(),other=(t.other||'').split('\n').map(l=>l.trim().split(/\s+/)).filter(a=>a[1]).map(([d,a])=>[d,+a.replace(/[₦,]/g,'')||0]);
+const [y,m]=t.start.split('-').map(Number);
+const auto=Object.values(D.loans||{}).filter(l=>l.kind==='red'&&+l.months).reduce((a,l)=>{const r=l.rate/100;return a+(r?l.amount*r/(1-(1+r)**-l.months):l.amount/l.months)},0),monthly=+t.monthly||auto;let total=0;const lines=[];
+for(let i=0;i<6;i++){const first=new Date(Date.UTC(y,m-1+i,1)),key=first.toISOString().slice(0,7),tue=new Date(first);tue.setUTCDate(1+(9-first.getUTCDay())%7);
+const o=other.filter(x=>x[0].startsWith(key)),need=monthly+(+t.run||0)+o.reduce((a,x)=>a+x[1],0);total+=need;
+lines.push(`${first.toLocaleString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})}: ${f(need)}${monthly?' · 1% loan '+f(monthly)+' on day '+tue.getUTCDate():''}${o.map(x=>' · other on '+x[0].slice(8)).join('')}`)}
+const made=Object.entries(D.money).filter(([k,v])=>v.batch!=='farm'&&new Date(parseInt(k.slice(0,-5),36)).toISOString().slice(0,7)>=t.start).reduce((a,[,v])=>a+(v.type==='sale'?1:-1)*v.amount,0),margin=t.price-t.cost,kg=margin>0?total/margin:0;
+$('tgt').textContent=`Batch profit needed in 6 months: ${f(total)}\n${lines.join('\n')}\n\n${kg?`To make it, sell about ${Math.ceil(kg).toLocaleString()} dressed kg in 6 months (${Math.ceil(kg/6)} kg a month).`:'Enter a selling price higher than the cost per kg to see the kg needed.'}\nSales minus batch costs entered since the start month: ${f(made)}`}
 function draw(){
+setTimeout(weekly);
 setTimeout(()=>$('delB').hidden=!owner||!D.batches[cur]);
 setTimeout(compare);setTimeout(accounts);setTimeout(extras);
 const bs=Object.entries(D.batches);if(!D.batches[cur])cur=bs.at(-1)?.[0]||'';
@@ -116,7 +147,7 @@ if(owner)for(const [l,type] of [['Costs','cost'],['Sales','sale']]){const g={};
 for(const [,v] of mine('money'))if(v.type===type){const c=g[v.cat||v.item.split(':')[0]]||={a:0,q:{}};c.a+=+v.amount;if(v.qty)c.q[v.unit]=(c.q[v.unit]||0)+v.qty}
 t+=`\n\n${l}`+(Object.entries(g).map(([k,c])=>`\n${k}: ₦${Math.round(c.a).toLocaleString()} ${Object.entries(c.q).map(([u,q])=>`(${+q.toFixed(2)} ${u})`).join(' ')}`).join('')||'\nNone yet')}
 $('stats').textContent=t;
-rows('logs','logs',logs,v=>`${v.date}: ${v.deaths} dead, ${v.feed||0} kg feed${v.weight?', '+v.weight+' kg':''} ${v.note}`);
+rows('logs','logs',logs,v=>`${v.date}: ${v.deaths} dead${v.cause?' ('+v.cause+')':''}, ${v.feed||0} kg feed${v.weight?', '+v.weight+' kg':''} ${v.note}`);
 rows('money','money',mine('money'),v=>`${v.type}: ${v.item}, ₦${(+v.amount).toLocaleString()}`);
 }
 function form(f,fn){$(f).onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(e.target)));save();e.target.reset();$('logF').date.value=today();draw()}}
@@ -141,14 +172,20 @@ $('delB').onclick=()=>{const b=D.batches[cur];
 if(prompt(`This deletes "${b.name}" with its daily records, costs and sales. It cannot be undone. Type DELETE to confirm.`)!=='DELETE')return;
 for(const k of ['logs','money'])for(const [i,v] of Object.entries(D[k]))if(v.batch===cur)delete D[k][i];
 delete D.batches[cur];cur='';save();draw()};
+D.sched||={};
+form('schF',v=>D.sched[id()]={...v,batch:cur});
+form('tgtF',v=>D.target=v);
+for(const [k,v] of Object.entries(D.target||{start:'2027-01'}))if($('tgtF')[k])$('tgtF')[k].value=v;
+$('tgtF').onsubmit=e=>{e.preventDefault();D.target=Object.fromEntries(new FormData(e.target));save();target()};
+$('send').onclick=()=>{const text=`DEC Farms: ${D.batches[cur].name}\n\n${$('report').textContent}`;if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>alert('Report copied.'))};
 $('pick').onchange=e=>{$('target').value='';cur=e.target.value;draw()};
-function out(full){const x={batches:D.batches,logs:D.logs};if(full)for(const k of ['money','stock','loans','pays'])x[k]=D[k];
+function out(full){const x={batches:D.batches,logs:D.logs,sched:D.sched};if(full)for(const k of ['money','stock','loans','pays','target'])x[k]=D[k];
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));
 a.download=`broiler-${full?'full':'records'}-${today()}.json`;a.click()}
 $('share').onclick=()=>out(false);$('full').onclick=()=>out(true);
-$('imp').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());
+$('imp').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(x.target)D.target=x.target;
 for(const [k,b] of Object.entries(x.batches||{}))if((D.batches[k]?.changed||0)>(b.changed||0))delete x.batches[k];
-for(const k of ['batches','logs','money','stock','loans','pays'])Object.assign(D[k],x[k]);save();draw();alert('Imported.')}catch{alert('That file could not be read.')}e.target.value=''};
+for(const k of ['batches','logs','money','stock','loans','pays','sched'])Object.assign(D[k],x[k]);save();draw();alert('Imported.')}catch{alert('That file could not be read.')}e.target.value=''};
 $('lock').onclick=()=>{if(owner){owner=false}else{const p=prompt(D.pin?'Owner PIN':'Create an owner PIN');if(!p)return;
 if(!D.pin){D.pin=p;save()}if(p!==D.pin)return alert('Wrong PIN');owner=true}draw()};
 let cashNow=0;
